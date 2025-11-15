@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SITTA - Stok Bahan Ajar</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="stok-app" class="page">
+    <header>
+      <p class="eyebrow">Dashboard Stok Bahan Ajar</p>
+      <h1>Monitor Stok &amp; Pengajuan Pengadaan</h1>
+      <p>
+        Gunakan filter, pencarian, dan formulir untuk memastikan bahan ajar tetap tersedia di setiap gudang.
+      </p>
+    </header>
+
+    <section class="card">
+      <div class="filters">
+        <div class="field">
+          <label for="search">Cari berdasarkan nama atau kode</label>
+          <input id="search" type="text" placeholder="contoh: Matematika" v-model.trim="stokFilters.search">
+          <p class="helper" v-if="searchFeedback" v-text="searchFeedback"></p>
+        </div>
+        <div class="field">
+          <label for="kategori">Kategori</label>
+          <select id="kategori" v-model="stokFilters.kategori">
+            <option value="semua">Semua</option>
+            <option v-for="kategori in categories" :key="kategori" :value="kategori">{{ kategori }}</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="gudang">Gudang</label>
+          <select id="gudang" v-model="stokFilters.gudang">
+            <option value="semua">Semua Gudang</option>
+            <option v-for="gudang in gudangOptions" :key="gudang" :value="gudang">{{ gudang }}</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="statusStok">Status Stok</label>
+          <select id="statusStok" v-model="stokFilters.status">
+            <option value="semua">Semua Status</option>
+            <option value="aman">Aman</option>
+            <option value="menipis">Perlu Reorder</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section class="summary-grid">
+      <div class="card">
+        <p class="eyebrow">Total Ketersediaan</p>
+        <h2>{{ totalUnit }} paket</h2>
+        <p>{{ bahanAjar.length }} jenis bahan ajar aktif</p>
+      </div>
+      <div class="card" :class="{ highlight: lowStockItems.length }">
+        <p class="eyebrow">Perlu Perhatian</p>
+        <h2>{{ lowStockItems.length }} item</h2>
+        <p v-if="lowStockItems.length">Segera lakukan pengadaan sebelum stok habis.</p>
+        <p v-else>Semua stok berada di atas batas aman.</p>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Filter aktif</p>
+        <h2>{{ filteredBahanAjar.length }} item ditemukan</h2>
+        <p>Gunakan klik pada baris untuk membuat pengajuan.</p>
+      </div>
+    </section>
+
+    <section class="table-card">
+      <h2>Daftar Stok Gudang</h2>
+      <div v-if="filteredBahanAjar.length" class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Kode</th>
+              <th>Nama</th>
+              <th>Kategori</th>
+              <th>Gudang</th>
+              <th>Stok</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in filteredBahanAjar" :key="item.kode" @click="selectForRequest(item)" style="cursor: pointer;">
+              <td>{{ item.kode }}</td>
+              <td>
+                <strong>{{ item.nama }}</strong>
+                <p class="helper">Terakhir diperbarui {{ item.updated }}</p>
+              </td>
+              <td>{{ item.kategori }}</td>
+              <td>{{ item.gudang }}</td>
+              <td>
+                {{ item.stok }} / {{ item.minimum }} {{ item.satuan }}
+              </td>
+              <td>
+                <span class="badge" :class="statusBadge(item)">{{ statusLabel(item) }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else class="empty-state">
+        <p>Data tidak ditemukan. Coba ubah kata kunci atau filter.</p>
+      </div>
+    </section>
+
+    <section class="request-card">
+      <header>
+        <h2>Formulir Pengajuan Pengadaan</h2>
+        <p>Pilih item pada tabel untuk mengisi data secara otomatis.</p>
+      </header>
+      <form @submit.prevent="submitRequest" class="data-grid">
+        <div class="field">
+          <label for="kode">Kode Bahan Ajar</label>
+          <input id="kode" type="text" v-model.trim="requestForm.kode" placeholder="contoh: UTM-001">
+          <p class="helper" v-if="selectedItem">{{ selectedItem.nama }} - stok saat ini {{ selectedItem.stok }}</p>
+        </div>
+        <div class="field">
+          <label for="jumlah">Jumlah Permintaan</label>
+          <input id="jumlah" type="number" min="1" v-model.number="requestForm.jumlah">
+          <p class="helper warning" v-if="quantityHint" v-text="quantityHint"></p>
+        </div>
+        <div class="field">
+          <label for="pengaju">Nama Pengaju</label>
+          <input id="pengaju" type="text" v-model.trim="requestForm.pengaju" placeholder="Nama petugas">
+        </div>
+        <div class="field">
+          <label for="kebutuhan">Kebutuhan Distribusi</label>
+          <select id="kebutuhan" v-model="requestForm.kebutuhan">
+            <option disabled value="">Pilih tujuan</option>
+            <option>UPBJJ Jakarta</option>
+            <option>UPBJJ Surabaya</option>
+            <option>UPBJJ Makassar</option>
+            <option>UPBJJ Bandung</option>
+          </select>
+        </div>
+        <div class="field" style="grid-column: 1 / -1;">
+          <label for="catatan">Catatan Pengajuan</label>
+          <textarea id="catatan" rows="3" v-model.trim="requestForm.catatan" placeholder="Informasi tambahan"></textarea>
+        </div>
+        <div class="field" style="grid-column: 1 / -1; display: flex; gap: 1rem; flex-wrap: wrap;">
+          <button type="submit" class="btn primary">Kirim Pengajuan</button>
+          <button type="button" class="btn" @click="resetForm">Bersihkan</button>
+        </div>
+      </form>
+      <div v-if="requestErrors.length" class="alert error">
+        <p>Periksa kembali data berikut:</p>
+        <ul>
+          <li v-for="error in requestErrors" :key="error">{{ error }}</li>
+        </ul>
+      </div>
+      <div v-if="successMessage" class="alert success" v-text="successMessage"></div>
+    </section>
+
+    <section class="card" v-if="requestsLog.length">
+      <h2>Riwayat Pengajuan</h2>
+      <div class="card-list">
+        <article class="card-item" v-for="log in requestsLog" :key="log.id">
+          <div>
+            <strong>{{ log.kode }} &middot; {{ log.nama }}</strong>
+            <p class="helper">{{ log.tanggal }}</p>
+          </div>
+          <div>
+            <p><strong>{{ log.jumlah }}</strong> paket diminta</p>
+            <p class="helper">Untuk {{ log.kebutuhan }}</p>
+          </div>
+          <div>
+            <span class="badge badge--success">Terkirim</span>
+            <p class="helper">PIC: {{ log.pengaju }}</p>
+          </div>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.js"></script>
+  <script src="js/dataBahanAjar.js"></script>
+  <script src="js/stok-app.js"></script>
+</body>
+</html>

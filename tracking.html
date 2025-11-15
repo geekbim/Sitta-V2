@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SITTA - Tracking Delivery Order</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="tracking-app" class="page">
+    <header>
+      <p class="eyebrow">Monitoring Distribusi DO</p>
+      <h1>Tracking Delivery Order SITTA</h1>
+      <p>Ketahui progres distribusi bahan ajar dan lakukan pembaruan status secara berkala.</p>
+    </header>
+
+    <section class="card">
+      <div class="filters">
+        <div class="field">
+          <label for="searchDo">Cari DO</label>
+          <input id="searchDo" type="text" placeholder="No DO / tujuan" v-model.trim="trackingFilters.search">
+          <p class="helper" v-if="searchSummary" v-text="searchSummary"></p>
+        </div>
+        <div class="field">
+          <label for="status">Status</label>
+          <select id="status" v-model="trackingFilters.status">
+            <option value="semua">Semua Status</option>
+            <option v-for="status in statusOptions" :key="status" :value="status">
+              {{ status }}
+            </option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="prioritas">Prioritas</label>
+          <select id="prioritas" v-model="trackingFilters.prioritas">
+            <option value="semua">Semua Prioritas</option>
+            <option value="Tinggi">Tinggi</option>
+            <option value="Sedang">Sedang</option>
+            <option value="Rendah">Rendah</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <section class="summary-grid">
+      <div class="card">
+        <p class="eyebrow">Total DO Aktif</p>
+        <h2>{{ filteredDeliveryOrders.length }}</h2>
+        <p>Dari {{ deliveryOrders.length }} DO yang tercatat.</p>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Detail Status</p>
+        <ul class="checklist">
+          <li v-for="row in statusSummary" :key="row.status">
+            {{ row.status }} &mdash; {{ row.total }} DO
+          </li>
+        </ul>
+      </div>
+      <div class="card">
+        <p class="eyebrow">Update Terakhir</p>
+        <h2 v-if="updatesLog.length">{{ updatesLog[0].tanggal }}</h2>
+        <p v-if="updatesLog.length">{{ updatesLog[0].catatan }}</p>
+        <p v-else>Belum ada catatan pembaruan.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Daftar Delivery Order</h2>
+      <div v-if="filteredDeliveryOrders.length" class="card-list">
+        <article class="timeline-card" v-for="order in filteredDeliveryOrders" :key="order.noDo">
+          <div class="card-item" style="border: none; padding: 0;">
+            <div>
+              <strong>{{ order.noDo }}</strong>
+              <p class="helper">Tanggal {{ order.tanggal }}</p>
+            </div>
+            <div>
+              <p>{{ order.tujuan }} ({{ order.kota }})</p>
+              <p class="helper">Kontak {{ order.kontak }}</p>
+            </div>
+            <div>
+              <span class="badge" :class="statusBadge(order)">{{ order.status }}</span>
+              <p class="helper">Prioritas {{ order.prioritas }}</p>
+            </div>
+          </div>
+          <p><strong>Paket:</strong> {{ order.detail.join(', ') }}</p>
+          <p><strong>PIC:</strong> {{ order.petugas }} &middot; {{ order.pengirim }}</p>
+          <div class="progress">
+            <span :style="{ width: order.progress + '%' }"></span>
+          </div>
+          <ul class="timeline">
+            <li v-for="riwayat in order.riwayat" :key="riwayat.tanggal + order.noDo">
+              {{ riwayat.tanggal }} &mdash; {{ riwayat.status }}
+            </li>
+          </ul>
+          <button class="btn" style="margin-top: 0.5rem;" @click="selectOrder(order)">Perbarui Status</button>
+        </article>
+      </div>
+      <div v-else class="empty-state">
+        <p>Belum ada DO yang sesuai dengan filter.</p>
+      </div>
+    </section>
+
+    <section class="request-card">
+      <header>
+        <h2>Pembaharuan Status DO</h2>
+        <p>Pilih DO dari daftar, kemudian ubah status dan progresnya.</p>
+      </header>
+      <form @submit.prevent="submitUpdate" class="data-grid">
+        <div class="field">
+          <label for="doNumber">Nomor DO</label>
+          <select id="doNumber" v-model="updateForm.selectedDo">
+            <option disabled value="">Pilih DO</option>
+            <option v-for="order in deliveryOrders" :key="order.noDo" :value="order.noDo">
+              {{ order.noDo }} - {{ order.tujuan }}
+            </option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="statusUpdate">Status Terbaru</label>
+          <select id="statusUpdate" v-model="updateForm.status">
+            <option disabled value="">Pilih status</option>
+            <option value="Diproses Gudang">Diproses Gudang</option>
+            <option value="Dalam Perjalanan">Dalam Perjalanan</option>
+            <option value="Tertunda">Tertunda</option>
+            <option value="Terkirim">Terkirim</option>
+          </select>
+          <p class="helper" v-if="statusHint" v-text="statusHint"></p>
+        </div>
+        <div class="field">
+          <label for="progress">Progres (%)</label>
+          <input id="progress" type="number" min="0" max="100" v-model.number="updateForm.progress">
+        </div>
+        <div class="field">
+          <label for="catatanStatus">Catatan</label>
+          <textarea id="catatanStatus" rows="3" v-model.trim="updateForm.catatan" placeholder="Keterangan singkat"></textarea>
+        </div>
+        <div class="field" style="grid-column: 1 / -1; display: flex; gap: 1rem; flex-wrap: wrap;">
+          <button type="submit" class="btn primary">Simpan Pembaruan</button>
+          <button type="button" class="btn" @click="resetUpdate">Bersihkan</button>
+        </div>
+      </form>
+      <div v-if="updateErrors.length" class="alert error">
+        <p>Lengkapi informasi berikut:</p>
+        <ul>
+          <li v-for="error in updateErrors" :key="error">{{ error }}</li>
+        </ul>
+      </div>
+      <div v-if="updateAlerts.length" class="alert success">
+        <p v-for="alert in updateAlerts" :key="alert.id">{{ alert.pesan }}</p>
+      </div>
+    </section>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/vue@2.7.16/dist/vue.js"></script>
+  <script src="js/dataBahanAjar.js"></script>
+  <script src="js/tracking-app.js"></script>
+</body>
+</html>
